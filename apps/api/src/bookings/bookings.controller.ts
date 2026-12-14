@@ -1,5 +1,12 @@
-import { Body, Controller, Get, Inject, Param, Post, Query } from "@nestjs/common"
-import { availabilityQuery, createBookingInput, listBookingsQuery } from "@pms/contracts"
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from "@nestjs/common"
+import { z } from "zod"
+import {
+  availabilityQuery,
+  bookingAction,
+  createBookingInput,
+  listBookingsQuery,
+  transitionInput,
+} from "@pms/contracts"
 import { DomainError } from "../common/domain-error"
 import { AvailabilityService } from "./availability.service"
 import { BookingService } from "./booking.service"
@@ -23,10 +30,21 @@ export class BookingsController {
     return this.bookings.createBooking(input)
   }
 
-  /** Seeded gap (#11–#13): front-desk actions are not implemented. */
   @Post("bookings/:id/:action")
-  async action(@Param("id") _id: string, @Param("action") action: string) {
-    throw new DomainError("not_implemented", `Booking action '${action}' is not implemented yet`, 501)
+  @HttpCode(200)
+  async action(@Param("id") id: string, @Param("action") action: string, @Body() body: unknown) {
+    // A malformed id would make Postgres throw 22P02 (a 500); it is simply not found.
+    if (!z.string().uuid().safeParse(id).success) {
+      throw new DomainError("not_found", "Booking not found", 404)
+    }
+    const input = transitionInput.parse(body ?? {})
+    const parsed = bookingAction.safeParse(action)
+    if (!parsed.success) {
+      throw new DomainError("validation_error", "Request failed validation", 422, [
+        { path: "action", message: `unknown action '${action}'; expected one of ${bookingAction.options.join(", ")}` },
+      ])
+    }
+    return this.bookings.transition(id, parsed.data, input.reason)
   }
 
   /** Seeded gap (#15): maintenance blocks cannot be created through the API. */

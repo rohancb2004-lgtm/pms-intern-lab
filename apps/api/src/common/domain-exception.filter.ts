@@ -39,7 +39,15 @@ export class DomainExceptionFilter implements ExceptionFilter {
       )
     }
 
-    const pg = exception as { code?: string; message?: string; constraint?: string }
+    const pg = exception as { code?: string; message?: string; constraint?: string; cause?: { code?: string } }
+
+    // Safety net: an exclusion violation is a conflict the guest caused, never a 500.
+    if (pg.code === "23P01" || pg.cause?.code === "23P01") {
+      return reply.status(409).send({
+        error: "room_unavailable",
+        message: "That room is already taken for those dates",
+      })
+    }
     this.logger.error(
       `unhandled ${pg.code ?? "error"} ${pg.constraint ?? ""}: ${pg.message ?? String(exception)}`,
     )

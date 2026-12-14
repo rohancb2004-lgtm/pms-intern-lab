@@ -14,7 +14,7 @@ import type { StayRange } from "@pms/contracts"
  * ---------------------------------------------------------------------------
  */
 export function overlaps(a: StayRange, b: StayRange): boolean {
-  return a.from <= b.to && b.from <= a.to
+  return a.from < b.to && b.from < a.to
 }
 
 export function isValidStay(a: StayRange): boolean {
